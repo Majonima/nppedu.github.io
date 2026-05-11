@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Схеми ядерних реакторів</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .controls {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border: 1px solid #ccc;
+            background-color: #fff;
+            border-radius: 4px;
+            transition: background-color 0.2s;
+        }
+        button.active {
+            background-color: #0056b3;
+            color: white;
+            border-color: #0056b3;
+        }
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            justify-content: center;
+            max-width: 900px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 15px;
+        }
+        .legend-num {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            background-color: #333;
+            color: white;
+            border-radius: 50%;
+            font-weight: bold;
+            font-size: 16px;
+        }
+        .svg-container {
+            background-color: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        svg {
+            display: block;
+        }
+        
+        /* CSS Анімація потоку */
+        .pipe { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+        .flow { 
+            fill: none; 
+            stroke: #ffffff; 
+            stroke-width: 3; 
+            stroke-dasharray: 12 12; 
+            animation: flowAnim 1s linear infinite;
+            stroke-linecap: round; 
+            stroke-linejoin: round;
+        }
+        @keyframes flowAnim {
+            to { stroke-dashoffset: -24; }
+        }
+
+        /* Кольори контурів */
+        .primary { stroke: #d32f2f; }      /* I контур (радіоактивний) */
+        .secondary { stroke: #1976d2; }    /* II контур (вода/пара) */
+        .intermediate { stroke: #f57c00; } /* Проміжний контур (натрій) */
+        .mechanical { stroke: #424242; }   /* Механічний зв'язок (вал) */
+        
+        /* Іконки */
+        .icon-bg { fill: #e0e0e0; stroke: #616161; stroke-width: 2; }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <button id="btn1" class="active" onclick="setScheme(1)">Одноконтурна</button>
+        <button id="btn2" onclick="setScheme(2)">Двоконтурна</button>
+        <button id="btn3" onclick="setScheme(3)">Триконтурна</button>
+    </div>
+
+    <div class="legend">
+        <div class="legend-item"><div class="legend-num">1</div> Реактор</div>
+        <div class="legend-item"><div class="legend-num">2</div> Турбіна</div>
+        <div class="legend-item"><div class="legend-num">3</div> Генератор</div>
+        <div class="legend-item"><div class="legend-num">4</div> Конденсатор</div>
+        <div class="legend-item"><div class="legend-num">5</div> Насос</div>
+        <div class="legend-item"><div class="legend-num">6</div> Парогенератор</div>
+        <div class="legend-item"><div class="legend-num">7</div> Теплообмінник</div>
+    </div>
+
+    <div class="svg-container">
+        <svg id="canvas" width="900" height="500" viewBox="0 0 900 500"></svg>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+
+        // SVG шаблони для іконок обладнання
+        const icons = {
+            reactor: `<rect x="-35" y="-50" width="70" height="100" rx="15" class="icon-bg"/>`,
+            turbine: `<polygon points="-40,-25 40,-45 40,45 -40,25" class="icon-bg"/>`,
+            generator: `<rect x="-35" y="-35" width="70" height="70" rx="35" class="icon-bg"/>`,
+            condenser: `<rect x="-40" y="-30" width="80" height="60" rx="5" class="icon-bg"/><path d="M-30,0 Q-15,-15 0,0 T30,0" fill="none" stroke="#616161" stroke-width="3"/>`,
+            pump: `<circle cx="0" cy="0" r="30" class="icon-bg"/><polygon points="-10,-15 15,0 -10,15" fill="#616161"/>`,
+            hx: `<rect x="-25" y="-60" width="50" height="120" rx="8" class="icon-bg"/><path d="M-10,-40 C10,-30 -10,-10 10,0 C-10,10 10,30 -10,40" fill="none" stroke="#616161" stroke-width="3"/>`
+        };
+
+        // База даних координат для вузлів різних схем
+        const layouts = {
+            1: { // Одноконтурна
+                nodes: [
+                    { id: 1, type: 'reactor', x: 200, y: 250 },
+                    { id: 2, type: 'turbine', x: 550, y: 150 },
+                    { id: 3, type: 'generator', x: 750, y: 150 },
+                    { id: 4, type: 'condenser', x: 550, y: 350 },
+                    { id: 5, type: 'pump', x: 350, y: 350 }
+                ],
+                pipes: [
+                    { path: "M 200,200 L 200,150 L 510,150", class: "primary" }, // Реактор -> Турбіна
+                    { path: "M 550,195 L 550,320", class: "primary" },           // Турбіна -> Конденсатор
+                    { path: "M 510,350 L 380,350", class: "primary" },           // Конденсатор -> Насос
+                    { path: "M 320,350 L 200,350 L 200,300", class: "primary" }, // Насос -> Реактор
+                    { path: "M 590,150 L 715,150", class: "mechanical", noFlow: true } // Вал
+                ]
+            },
+            2: { // Двоконтурна
+                nodes: [
+                    { id: 1, type: 'reactor', x: 150, y: 250 },
+                    { id: 6, type: 'hx', x: 400, y: 250 },
+                    { id: 5, type: 'pump', x: 275, y: 350, labelOffset: '5' }, // Насос I контуру
+                    { id: 2, type: 'turbine', x: 650, y: 150 },
+                    { id: 3, type: 'generator', x: 820, y: 150 },
+                    { id: 4, type: 'condenser', x: 650, y: 350 },
+                    { id: 5, type: 'pump', x: 525, y: 350, labelOffset: '5' }  // Насос II контуру
+                ],
+                pipes: [
+                    // I контур
+                    { path: "M 150,200 L 150,180 L 375,180 L 375,210", class: "primary" },
+                    { path: "M 375,290 L 375,350 L 305,350", class: "primary" },
+                    { path: "M 245,350 L 150,350 L 150,300", class: "primary" },
+                    // II контур
+                    { path: "M 425,210 L 425,150 L 610,150", class: "secondary" },
+                    { path: "M 650,195 L 650,320", class: "secondary" },
+                    { path: "M 610,350 L 555,350", class: "secondary" },
+                    { path: "M 495,350 L 425,350 L 425,290", class: "secondary" },
+                    // Вал
+                    { path: "M 690,150 L 785,150", class: "mechanical", noFlow: true }
+                ]
+            },
+            3: { // Триконтурна
+                nodes: [
+                    { id: 1, type: 'reactor', x: 100, y: 250 },
+                    { id: 7, type: 'hx', x: 270, y: 250 },
+                    { id: 5, type: 'pump', x: 185, y: 350, labelOffset: '5' },
+                    { id: 6, type: 'hx', x: 470, y: 250 },
+                    { id: 5, type: 'pump', x: 370, y: 350, labelOffset: '5' },
+                    { id: 2, type: 'turbine', x: 700, y: 150 },
+                    { id: 3, type: 'generator', x: 850, y: 150 },
+                    { id: 4, type: 'condenser', x: 700, y: 350 },
+                    { id: 5, type: 'pump', x: 585, y: 350, labelOffset: '5' }
+                ],
+                pipes: [
+                    // I контур
+                    { path: "M 100,200 L 100,180 L 245,180 L 245,210", class: "primary" },
+                    { path: "M 245,290 L 245,350 L 215,350", class: "primary" },
+                    { path: "M 155,350 L 100,350 L 100,300", class: "primary" },
+                    // II контур
+                    { path: "M 295,210 L 295,180 L 445,180 L 445,210", class: "intermediate" },
+                    { path: "M 445,290 L 445,350 L 400,350", class: "intermediate" },
+                    { path: "M 340,350 L 295,350 L 295,290", class: "intermediate" },
+                    // III контур
+                    { path: "M 495,210 L 495,150 L 660,150", class: "secondary" },
+                    { path: "M 700,195 L 700,320", class: "secondary" },
+                    { path: "M 660,350 L 615,350", class: "secondary" },
+                    { path: "M 555,350 L 495,350 L 495,290", class: "secondary" },
+                    // Вал
+                    { path: "M 740,150 L 815,150", class: "mechanical", noFlow: true }
+                ]
+            }
+        };
+
+        function drawScheme(schemeType) {
+            canvas.innerHTML = ''; // Очищення
+            const layout = layouts[schemeType];
+
+            // 1. Малюємо труби (контури)
+            layout.pipes.forEach(pipe => {
+                const pipeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                
+                // Основа труби
+                const basePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                basePath.setAttribute("d", pipe.path);
+                basePath.setAttribute("class", `pipe ${pipe.class}`);
+                pipeGroup.appendChild(basePath);
+
+                // Анімація потоку (крім механічних валів)
+                if (!pipe.noFlow) {
+                    const flowPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    flowPath.setAttribute("d", pipe.path);
+                    flowPath.setAttribute("class", "flow");
+                    pipeGroup.appendChild(flowPath);
+                }
+                canvas.appendChild(pipeGroup);
+            });
+
+            // 2. Малюємо вузли (обладнання)
+            layout.nodes.forEach(node => {
+                const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+                group.setAttribute("transform", `translate(${node.x}, ${node.y})`);
+
+                // Іконка обладнання
+                group.innerHTML = icons[node.type];
+
+                // Великий бейдж з цифрою (розташований у верхньому лівому куті іконки)
+                // Для насосів посуваємо бейдж трохи вище, щоб не перекривати трикутник
+                let badgeX = -25;
+                let badgeY = node.type === 'pump' ? -25 : -35;
+                
+                if (node.type === 'generator') { badgeY = -25; badgeX = -25; }
+                if (node.type === 'turbine') { badgeY = -30; badgeX = -20; }
+
+                const badgeId = node.labelOffset || node.id;
+
+                const badgeHtml = `
+                    <circle cx="${badgeX}" cy="${badgeY}" r="18" fill="#333" stroke="#fff" stroke-width="2"/>
+                    <text x="${badgeX}" y="${badgeY + 6}" text-anchor="middle" font-family="Arial" font-size="18" font-weight="bold" fill="#fff">${badgeId}</text>
+                `;
+                group.innerHTML += badgeHtml;
+
+                canvas.appendChild(group);
+            });
+        }
+
+        // Керування кнопками
+        function setScheme(type) {
+            document.querySelectorAll('.controls button').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn${type}`).classList.add('active');
+            drawScheme(type);
+        }
+
+        // Ініціалізація першої схеми
+        drawScheme(1);
+    </script>
+</body>
+</html>

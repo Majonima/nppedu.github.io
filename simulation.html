@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Симуляція Ядерних Реакцій (Бор-10)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 {
+            color: #333;
+            margin-top: 0;
+        }
+        #app-container {
+            display: flex;
+            background-color: white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            overflow: hidden;
+            width: 1200px;
+            max-width: 100%;
+        }
+        .panel {
+            padding: 20px;
+            background-color: #eee;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+        #left-panel {
+            width: 250px;
+            border-right: 1px solid #ccc;
+        }
+        #right-panel {
+            width: 250px;
+            border-left: 1px solid #ccc;
+        }
+        #canvas-container {
+            width: 700px;
+            height: 500px;
+            position: relative;
+            background-color: #fff;
+        }
+        canvas {
+            display: block;
+        }
+        #bottom-panel {
+            width: 1200px;
+            background-color: #333;
+            color: #fff;
+            padding: 15px 20px;
+            box-sizing: border-box;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .stat-box {
+            background: #fff;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+            color: #333;
+            font-weight: bold;
+        }
+        .stat-value {
+            color: #e67e22;
+            float: right;
+        }
+        button {
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            border: none;
+            border-radius: 4px;
+            background-color: #bdc3c7;
+            color: #333;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #95a5a6; }
+        button.active { background-color: #e67e22; color: white; }
+        button.action { background-color: #2c3e50; color: white; margin-top: 15px;}
+        button.action:hover { background-color: #1a252f; }
+        .slider-container {
+            margin-top: 20px;
+            background: #fff;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+        input[type=range] { width: 100%; accent-color: #e67e22; }
+        .info-text { font-size: 14px; margin-bottom: 5px; }
+        .energy-text { color: #f1c40f; font-weight: bold; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+<h2 style="text-align: center; width: 1200px;">Симуляція Ядерних Реакцій (Бор-10)</h2>
+
+<div id="app-container">
+    <div id="left-panel" class="panel">
+        <h3 style="margin-top:0; color:#333;">Характеристики</h3>
+        <div class="stat-box">Елемент: <span id="el-name" class="stat-value">Бор-10</span></div>
+        <div class="stat-box">Масове число (A): <span id="el-a" class="stat-value">10</span></div>
+        <div class="stat-box">Протони (Z): <span id="el-z" class="stat-value">5</span></div>
+        <div class="stat-box">Нейтрони (N): <span id="el-n" class="stat-value">5</span></div>
+        <div class="stat-box">Електрони (e): <span id="el-e" class="stat-value">5</span></div>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="simCanvas" width="700" height="500"></canvas>
+    </div>
+
+    <div id="right-panel" class="panel">
+        <h3 style="margin-top:0; color:#333;">Керування</h3>
+        <button id="btn-alpha" class="active" onclick="setReaction('alpha')">Альфа-розпад</button>
+        <button id="btn-beta" onclick="setReaction('beta')">Бета-розпад</button>
+        <button id="btn-gamma" onclick="setReaction('gamma')">Гамма-випромінювання</button>
+        
+        <div class="slider-container">
+            <div class="info-text">Ймовірність розпаду: <span id="prob-val" style="color:#e67e22; font-weight:bold;">80%</span></div>
+            <input type="range" id="probability" min="0" max="100" value="80" oninput="updateProbability(this.value)">
+        </div>
+
+        <button id="btn-start" class="action" onclick="startSimulation()">Запустити реакцію</button>
+        <button id="btn-reset" class="action" onclick="resetSimulation()" style="background-color: #7f8c8d;">Очистити</button>
+    </div>
+</div>
+
+<div id="bottom-panel">
+    <div>
+        <div class="info-text">Статус: <span id="status-text" style="color:#bdc3c7;">Готово. Оберіть реакцію та ймовірність.</span></div>
+        <div class="info-text">Пояснення: <span id="expl-text" style="color:#bdc3c7;">Очікування запуску.</span></div>
+    </div>
+    <div class="energy-text">Енергія реакції: <span id="energy-val">0.0</span> МеВ</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Налаштування реакції
+    let selectedReaction = 'alpha';
+    let decayProbability = 80;
+    
+    // Стан симуляції: 'idle', 'absorbing', 'vibrating', 'decaying', 'finished', 'stable'
+    let simState = 'idle'; 
+    let animationTime = 0;
+
+    // Параметри ядра
+    let nucleusParams = {
+        name: "Бор-10", Z: 5, N: 5, A: 10, E: 5, energy: "0.0"
+    };
+
+    // Об'єкти для відмальовки
+    let nucleusParticles = [];
+    let electrons = [];
+    let incomingNeutron = null;
+    let emittedParticles = [];
+    
+    const colors = {
+        proton: '#e67e22',
+        neutron: '#7f8c8d',
+        electron: '#3498db',
+        gamma: '#9b59b6'
+    };
+
+    function initNucleus(p, n) {
+        nucleusParticles = [];
+        for(let i=0; i<p; i++) nucleusParticles.push({type: 'proton', offset: getRandomOffset()});
+        for(let i=0; i<n; i++) nucleusParticles.push({type: 'neutron', offset: getRandomOffset()});
+        
+        electrons = [];
+        for(let i=0; i<5; i++) {
+            electrons.push({angle: Math.random() * Math.PI * 2, radius: 100 + Math.random()*50, speed: 0.02 + Math.random()*0.02});
+        }
+    }
+
+    function getRandomOffset() {
+        let r = Math.random() * 25;
+        let theta = Math.random() * 2 * Math.PI;
+        return {x: r * Math.cos(theta), y: r * Math.sin(theta)};
+    }
+
+    function setReaction(type) {
+        if(simState !== 'idle' && simState !== 'finished' && simState !== 'stable') return;
+        selectedReaction = type;
+        document.getElementById('btn-alpha').classList.remove('active');
+        document.getElementById('btn-beta').classList.remove('active');
+        document.getElementById('btn-gamma').classList.remove('active');
+        document.getElementById('btn-' + type).classList.add('active');
+        
+        let expl = "";
+        if(type === 'alpha') expl = "Альфа-розпад: ядро випромінює альфа-частинку (ядро гелію), перетворюючись на легше.";
+        if(type === 'beta') expl = "Бета-розпад: один з нейтронів перетворюється на протон, випромінюючи електрон.";
+        if(type === 'gamma') expl = "Гамма-випромінювання: збуджене ядро випромінює високоенергетичний фотон.";
+        document.getElementById('expl-text').innerText = expl;
+    }
+
+    function updateProbability(val) {
+        decayProbability = val;
+        document.getElementById('prob-val').innerText = val + "%";
+    }
+
+    function updateUI() {
+        document.getElementById('el-name').innerText = nucleusParams.name;
+        document.getElementById('el-a').innerText = nucleusParams.A;
+        document.getElementById('el-z').innerText = nucleusParams.Z;
+        document.getElementById('el-n').innerText = nucleusParams.N;
+        document.getElementById('el-e').innerText = nucleusParams.E;
+        document.getElementById('energy-val').innerText = nucleusParams.energy;
+    }
+
+    function setStatus(statusText) {
+        document.getElementById('status-text').innerText = statusText;
+    }
+
+    function resetSimulation() {
+        simState = 'idle';
+        animationTime = 0;
+        nucleusParams = { name: "Бор-10", Z: 5, N: 5, A: 10, E: 5, energy: "0.0" };
+        incomingNeutron = { x: 50, y: 250, active: true };
+        emittedParticles = [];
+        initNucleus(5, 5);
+        updateUI();
+        setStatus("Готово. Оберіть реакцію та ймовірність.");
+        setReaction(selectedReaction); // Оновити текст пояснення
+    }
+
+    function startSimulation() {
+        if (simState !== 'idle' && simState !== 'finished' && simState !== 'stable') return;
+        resetSimulation();
+        simState = 'absorbing';
+        setStatus("Нейтрон поглинається...");
+        document.getElementById('expl-text').innerText = "Вільний нейтрон наближається до ядра Бор-10.";
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        let centerX = 350;
+        let centerY = 250;
+        let jitter = 0;
+
+        // Логіка станів
+        if (simState === 'absorbing') {
+            incomingNeutron.x += 4;
+            if (incomingNeutron.x >= centerX - 20) {
+                incomingNeutron.active = false;
+                simState = 'vibrating';
+                animationTime = 0;
+                nucleusParticles.push({type: 'neutron', offset: getRandomOffset()});
+                nucleusParams = { name: "Бор-11*", Z: 5, N: 6, A: 11, E: 5, energy: "0.0" };
+                updateUI();
+                setStatus("Ядро збуджене...");
+                document.getElementById('expl-text').innerText = "Утворилося нестабільне складене ядро Бор-11*. Енергія розподіляється.";
+            }
+        } 
+        else if (simState === 'vibrating') {
+            animationTime++;
+            jitter = 4; // Інтенсивна вібрація
+            if (animationTime > 120) { // 2 секунди при 60fps
+                let rand = Math.random() * 100;
+                if (rand <= decayProbability) {
+                    triggerDecay();
+                } else {
+                    triggerStable();
+                }
+            }
+        }
+        else if (simState === 'decaying' || simState === 'finished' || simState === 'stable') {
+            // Оновлення частинок, що випромінюються
+            for(let p of emittedParticles) {
+                p.x += p.vx;
+                if(p.type === 'gamma') {
+                    p.y = centerY + Math.sin(p.x * 0.1) * 20; // Хвилеподібний рух
+                }
+            }
+            if(simState === 'decaying' && animationTime++ > 60) {
+                simState = 'finished';
+            }
+        }
+
+        // Відмальовка ядра
+        for (let p of nucleusParticles) {
+            let jx = (Math.random() - 0.5) * jitter;
+            let jy = (Math.random() - 0.5) * jitter;
+            ctx.beginPath();
+            ctx.arc(centerX + p.offset.x + jx, centerY + p.offset.y + jy, 8, 0, Math.PI*2);
+            ctx.fillStyle = p.type === 'proton' ? colors.proton : colors.neutron;
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.stroke();
+        }
+
+        // Відмальовка електронів
+        for (let e of electrons) {
+            e.angle += e.speed;
+            let ex = centerX + Math.cos(e.angle) * e.radius;
+            let ey = centerY + Math.sin(e.angle) * e.radius;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 4, 0, Math.PI*2);
+            ctx.fillStyle = colors.electron;
+            ctx.fill();
+        }
+
+        // Відмальовка вхідного нейтрона
+        if (incomingNeutron && incomingNeutron.active) {
+            ctx.beginPath();
+            ctx.arc(incomingNeutron.x, incomingNeutron.y, 8, 0, Math.PI*2);
+            ctx.fillStyle = colors.neutron;
+            ctx.fill();
+            ctx.stroke();
+            
+            // Слід
+            ctx.beginPath();
+            ctx.moveTo(incomingNeutron.x - 30, incomingNeutron.y);
+            ctx.lineTo(incomingNeutron.x - 10, incomingNeutron.y);
+            ctx.strokeStyle = 'rgba(127, 140, 141, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.lineWidth = 1; // повернення до норми
+        }
+
+        // Відмальовка випромінених частинок
+        for(let p of emittedParticles) {
+            if (p.type === 'alpha') {
+                ctx.beginPath(); ctx.arc(p.x, p.y - 8, 8, 0, Math.PI*2); ctx.fillStyle = colors.proton; ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(p.x, p.y + 8, 8, 0, Math.PI*2); ctx.fillStyle = colors.proton; ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(p.x - 10, p.y, 8, 0, Math.PI*2); ctx.fillStyle = colors.neutron; ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.arc(p.x + 10, p.y, 8, 0, Math.PI*2); ctx.fillStyle = colors.neutron; ctx.fill(); ctx.stroke();
+            } else if (p.type === 'beta') {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 5, 0, Math.PI*2);
+                ctx.fillStyle = colors.electron;
+                ctx.fill();
+                ctx.stroke();
+            } else if (p.type === 'gamma') {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 4, 0, Math.PI*2);
+                ctx.fillStyle = colors.gamma;
+                ctx.fill();
+                // Малювання хвилі
+                ctx.beginPath();
+                for(let w=0; w<40; w++) {
+                    ctx.lineTo(p.x - w*2, centerY + Math.sin((p.x - w*2)*0.1) * 20);
+                }
+                ctx.strokeStyle = colors.gamma;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.lineWidth = 1;
+            }
+        }
+
+        requestAnimationFrame(animate);
+    }
+
+    function triggerDecay() {
+        simState = 'decaying';
+        animationTime = 0;
+        
+        if (selectedReaction === 'alpha') {
+            // Видаляємо 2p і 2n
+            removeNucleons('proton', 2);
+            removeNucleons('neutron', 2);
+            emittedParticles.push({type: 'alpha', x: 380, y: 250, vx: 3});
+            nucleusParams = { name: "Літій-7", Z: 3, N: 4, A: 7, E: 5, energy: "11.5" };
+            setStatus("Розпад: Альфа-частинка випромінюється!");
+            document.getElementById('expl-text').innerText = "Бор-11* розпадається на Літій-7 та Альфа-частинку.";
+            
+        } else if (selectedReaction === 'beta') {
+            // 1n стає 1p
+            removeNucleons('neutron', 1);
+            nucleusParticles.push({type: 'proton', offset: getRandomOffset()});
+            emittedParticles.push({type: 'beta', x: 380, y: 250, vx: 8});
+            nucleusParams = { name: "Вуглець-11", Z: 6, N: 5, A: 11, E: 5, energy: "13.4" };
+            setStatus("Розпад: Електрон випромінюється!");
+            document.getElementById('expl-text').innerText = "Нейтрон перетворюється на протон. Утворюється Вуглець-11.";
+            
+        } else if (selectedReaction === 'gamma') {
+            emittedParticles.push({type: 'gamma', x: 380, y: 250, vx: 6});
+            nucleusParams = { name: "Бор-11", Z: 5, N: 6, A: 11, E: 5, energy: "1.2" };
+            setStatus("Розпад: Гамма-квант випромінюється!");
+            document.getElementById('expl-text').innerText = "Ядро позбувається зайвої енергії, переходячи у стабільний стан.";
+        }
+        updateUI();
+    }
+
+    function triggerStable() {
+        simState = 'stable';
+        nucleusParams = { name: "Бор-11", Z: 5, N: 6, A: 11, E: 5, energy: "0.0" };
+        updateUI();
+        setStatus("Розпад не відбувся!");
+        document.getElementById('expl-text').innerText = "Ядро стабілізувалося без випромінювання частинок, утворивши ізотоп Бор-11.";
+    }
+
+    function removeNucleons(type, count) {
+        let removed = 0;
+        for(let i = nucleusParticles.length - 1; i >= 0; i--) {
+            if(nucleusParticles[i].type === type) {
+                nucleusParticles.splice(i, 1);
+                removed++;
+                if(removed >= count) break;
+            }
+        }
+    }
+
+    // Запуск початкової ініціалізації
+    resetSimulation();
+    animate();
+
+</script>
+</body>
+</html>
